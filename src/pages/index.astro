@@ -1,0 +1,335 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import SiteFooter from '../components/SiteFooter.astro';
+import { SITE, PRIMARY_SECTIONS } from '../data/site';
+
+const title = 'toyhe.art (toyheart) — WebGL Shader Lab & Creative Coding by Kevin Aliyev';
+const description =
+  'toyhe.art is an interactive WebGL2 procedural shader lab, creative coding space, and public web project container by Kevin Aliyev.';
+
+const splashStudies = [
+  {
+    num: '01',
+    id: 'fractal-prng',
+    name: 'Seeded Fractal',
+    summary: 'Single-pass Julia & Feigenbaum Mandelbrot zoom with 2D PCG PRNG noise and equipotential palettes.',
+    mode: 'Single-pass GLSL',
+  },
+  {
+    num: '02',
+    id: 'zebra-runway',
+    name: 'Runway Zebra',
+    summary: 'Domain-warped kinetic isolines with anisotropic brush-bristle perturbations over tritone cotton paper.',
+    mode: 'Single-pass GLSL',
+  },
+  {
+    num: '03',
+    id: 'charcoal',
+    name: 'Charcoal Sketch',
+    summary: 'Dry vine-charcoal calligraphy and directional smudge accumulation along the toyheart brush path.',
+    mode: 'Ping-pong FBO',
+  },
+  {
+    num: '04',
+    id: 'fluid-advect',
+    name: 'Fluid Advection',
+    summary: 'Divergence-free curl-noise fluid simulation with semi-Lagrangian dye advection and cursor velocity.',
+    mode: 'Ping-pong FBO',
+  },
+];
+
+const homeSchema = {
+  '@type': ['CollectionPage', 'CreativeWork'],
+  '@id': `${SITE.url}/#webpage`,
+  url: `${SITE.url}/`,
+  name: title,
+  description,
+  isPartOf: { '@id': `${SITE.url}/#website` },
+  author: { '@id': `${SITE.url}/#person` },
+  creator: { '@id': `${SITE.url}/#person` },
+  about: [
+    'WebGL2 Shaders',
+    'GLSL 300 es',
+    'Creative Coding',
+    'Procedural Fluid Simulation',
+    'Interactive Web Experiments',
+  ],
+  hasPart: PRIMARY_SECTIONS.map((sec) => ({
+    '@type': 'CollectionPage',
+    name: `toyhe.art ${sec.title} — ${sec.subtitle}`,
+    description: sec.description,
+    url: `${SITE.url}${sec.href}`,
+  })),
+};
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonicalPath="/"
+  schema={homeSchema}
+>
+  <main id="main-content">
+    <section class="splash-stage" data-splash-stage aria-label="Interactive WebGL shader stage">
+      <canvas id="home-bg-canvas" class="home-bg-canvas" aria-hidden="true"></canvas>
+
+      <a href="#directory" class="home-wordmark">toyheart.</a>
+
+      <div class="splash-hud">
+        <nav aria-label="Primary" class="splash-nav-bar">
+          <ul class="splash-nav-list">
+            <li><a href="/lab" class="splash-link">Lab</a></li>
+            <li><a href="/sandbox" class="splash-link">Sandbox</a></li>
+            <li><a href="/toybox" class="splash-link">Toybox</a></li>
+            <li><a href="#directory" class="splash-link splash-link-muted">Overview ↓</a></li>
+          </ul>
+        </nav>
+
+        <div class="splash-controls" role="group" aria-label="Shader playback controls">
+          <span class="splash-study-readout" data-shader-label>Procedural GLSL</span>
+          <button type="button" class="splash-btn" data-shader-reroll>Reroll</button>
+          <button type="button" class="splash-btn" data-shader-toggle>Pause</button>
+          <span class="splash-keys" aria-hidden="true">
+            <kbd>R</kbd>
+            <kbd>P</kbd>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <div id="directory" class="editorial-wrap">
+      <p class="eyebrow">toyhe.art // creative coding &amp; webgl2 container</p>
+      <h1 class="page-title" tabindex="-1">
+        toyhe.art — WebGL shader lab and creative coding space by {SITE.author.name}
+      </h1>
+      <p class="page-lead">
+        <strong>toyhe.art</strong> (<code>toyheart.</code>) is an independent creative coding studio
+        and public project container by <a href={SITE.author.url}>{SITE.author.name}</a>. It houses
+        real-time WebGL2 fragment studies, ping-pong fluid and ferrofluid simulations, and standalone
+        interactive web experiments built directly on native browser APIs.
+      </p>
+
+      <section class="section-block" aria-labelledby="sections-heading">
+        <h2 id="sections-heading" class="section-heading">Directory</h2>
+        <ul class="card-grid" role="list">
+          {
+            PRIMARY_SECTIONS.map((item) => (
+              <li>
+                <a href={item.href} class="arch-card">
+                  <div class="card-meta-row">
+                    <span>{item.index}</span>
+                    <span aria-hidden="true">→</span>
+                  </div>
+                  <h3 class="card-title">{item.title}</h3>
+                  <p class="card-subtitle">{item.subtitle}</p>
+                  <p class="card-desc">{item.description}</p>
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </section>
+
+      <section class="section-block" aria-labelledby="studies-heading">
+        <h2 id="studies-heading" class="section-heading">Active Splash Shaders</h2>
+        <ul class="spec-list" role="list">
+          {
+            splashStudies.map((study) => (
+              <li class="spec-row">
+                <span class="spec-num">{study.num}</span>
+                <span class="spec-name">
+                  <a href={`/lab?study=${study.id}`}>{study.name}</a>
+                </span>
+                <span class="spec-summary">{study.summary}</span>
+                <span class="spec-mode">{study.mode}</span>
+              </li>
+            ))
+          }
+        </ul>
+      </section>
+    </div>
+  </main>
+
+  <SiteFooter />
+
+  <script>
+    import { mountSplashCanvas } from '../scripts/splash-canvas';
+    mountSplashCanvas();
+  </script>
+</BaseLayout>
+
+<style>
+  .splash-stage {
+    position: relative;
+    width: 100%;
+    height: 100svh;
+    min-height: 480px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--paper);
+    border-bottom: 1px solid var(--border-strong);
+    overflow: hidden;
+  }
+
+  .home-bg-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    z-index: 0;
+  }
+
+  .home-wordmark {
+    position: relative;
+    z-index: 2;
+    font-size: 1.5rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    background: var(--paper-glass);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    text-decoration: none;
+    padding: 10px 18px;
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    box-shadow: var(--shadow-offset);
+    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+  }
+
+  .home-wordmark:hover {
+    background: var(--ink);
+    color: var(--paper);
+    box-shadow: var(--shadow-offset-hover);
+    @media (prefers-reduced-motion: no-preference) {
+      transform: translateY(-2px);
+    }
+  }
+
+  .splash-hud {
+    position: absolute;
+    inset-inline: 16px;
+    bottom: 16px;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    pointer-events: none;
+  }
+
+  .splash-nav-bar,
+  .splash-controls {
+    pointer-events: auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    background: var(--paper-glass);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+  }
+
+  .splash-nav-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .splash-link {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 28px;
+    padding: 4px 10px;
+    border-radius: 2px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--ink);
+    text-decoration: none;
+    transition: background-color 0.14s ease, color 0.14s ease;
+  }
+
+  .splash-link:hover {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .splash-link-muted {
+    color: var(--ink-secondary);
+  }
+
+  .splash-study-readout {
+    padding-inline: 6px;
+    font-size: 0.75rem;
+    color: var(--ink-secondary);
+  }
+
+  .splash-btn {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 500;
+    min-block-size: 28px;
+    padding: 4px 10px;
+    background: var(--paper-elevated);
+    color: var(--ink);
+    border: 1px solid var(--border-strong);
+    border-radius: 2px;
+    cursor: pointer;
+    transition: background-color 0.14s ease, color 0.14s ease;
+  }
+
+  .splash-btn:hover {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .splash-keys {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding-inline: 4px;
+  }
+
+  kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 20px;
+    height: 20px;
+    padding-inline: 4px;
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    color: var(--ink-muted);
+    background: var(--paper);
+    border: 1px solid var(--hairline);
+    border-radius: 2px;
+  }
+
+  @media (max-width: 640px) {
+    .splash-keys {
+      display: none;
+    }
+
+    .splash-hud {
+      inset-inline: 12px;
+      bottom: 12px;
+    }
+  }
+
+  @media (pointer: coarse) {
+    .splash-link,
+    .splash-btn {
+      min-block-size: 36px;
+    }
+  }
+</style>

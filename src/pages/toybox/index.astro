@@ -1,0 +1,56 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import SiteHeader from '../../components/SiteHeader.astro';
+import SiteFooter from '../../components/SiteFooter.astro';
+import { SITE, TOYBOX_PROJECTS } from '../../data/site';
+
+const title = 'Toybox — Interactive WebGL Apps & Experiments | toyhe.art by Kevin Aliyev';
+const description =
+  'Standalone WebGL2 micro-apps and interactive experiments on toyhe.art by Kevin Aliyev, including the 2D Gimmick Ball Arena Battler and Loop / GIF Studio.';
+---
+
+<BaseLayout title={title} description={description} canonicalPath="/toybox">
+  <SiteHeader />
+
+  <main id="main-content" class="editorial-wrap">
+    <p class="eyebrow">toyhe.art // 03 — toybox</p>
+    <h1 class="page-title">Toybox</h1>
+    <p class="page-lead">
+      Standalone interactive micro-apps, physics simulations, and shader export tools published under{' '}
+      <strong>{SITE.name}</strong> by <a href={SITE.author.url}>{SITE.author.name}</a>. Select an
+      experiment below to launch it full-screen.
+    </p>
+
+    <section class="section-block" aria-labelledby="projects-heading">
+      <h2 id="projects-heading" class="section-heading">Interactive Apps</h2>
+      <ul class="card-grid" role="list">
+        {
+          TOYBOX_PROJECTS.map((proj) => (
+            <li>
+              <a href={proj.href} class="arch-card">
+                <div class="card-meta-row">
+                  <span>{proj.index}</span>
+                  <span>{proj.status}</span>
+                </div>
+                <h3 class="card-title">{proj.title}</h3>
+                <p class="card-subtitle">{proj.subtitle}</p>
+                <p class="card-desc">{proj.description}</p>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+
+    <section class="section-block" aria-labelledby="toybox-nav-heading">
+      <h2 id="toybox-nav-heading" class="section-heading">Explore toyhe.art</h2>
+      <p class="page-lead">
+        Configure procedural GLSL programs in the <a href="/lab">Shader Lab</a>, manipulate magnetic
+        poles in the <a href="/sandbox">Interactive Sandbox</a>, or return to the{' '}
+        <a href="/">live splash index</a>.
+      </p>
+    </section>
+  </main>
+
+  <SiteFooter />
+</BaseLayout>

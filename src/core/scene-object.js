@@ -43,7 +43,7 @@ export class SceneObject {
   /**
    * Override in subclasses for autonomous motion, orbits, or arena physics.
    */
-  update(dt, elapsed, stage) {
+  update(dt, _elapsed, stage) {
     if (this.isDragged) return;
     if (Math.abs(this.vx) > 1e-5 || Math.abs(this.vy) > 1e-5) {
       this.x += this.vx * dt;

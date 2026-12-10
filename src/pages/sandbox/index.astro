@@ -1,0 +1,46 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import '../../styles/app-hud.css';
+import { SITE, SANDBOX_MODULES } from '../../data/site';
+
+const title = 'Interactive Sandbox — Live 2D & 2.5D WebGL Fields | toyhe.art by Kevin Aliyev';
+const description =
+  'Interactive WebGL2 field sandbox on toyhe.art by Kevin Aliyev: drag 3D magnetic poles over raymarched ferrofluid, sculpt curl-noise dye currents, and pop thin-film soap bubbles.';
+---
+
+<BaseLayout title={title} description={description} canonicalPath="/sandbox">
+  <main id="main-content" class="webgl-app-shell" data-sandbox-root>
+    <div class="webgl-seo-fallback">
+      <p class="eyebrow">toyhe.art // 02 — sandbox</p>
+      <h1 class="page-title">Interactive Sandbox</h1>
+      <p class="page-lead">
+        Direct-manipulation WebGL2 environments on <strong>{SITE.name}</strong> by{' '}
+        <a href={SITE.author.url}>{SITE.author.name}</a>. Select a module or enable WebGL2 to
+        manipulate magnetic poles and cursor fields in real time:
+      </p>
+      <ul class="spec-list" role="list">
+        {
+          SANDBOX_MODULES.map((mod) => (
+            <li class="spec-row">
+              <span class="spec-num">{mod.index}</span>
+              <span class="spec-name">
+                <a href={mod.href}>{mod.title}</a>
+              </span>
+              <span class="spec-summary">{mod.description}</span>
+              <span class="spec-mode">{mod.mode}</span>
+            </li>
+          ))
+        }
+      </ul>
+      <p class="page-lead" style="margin-top:24px;">
+        <a href="/">← Index</a> · <a href="/lab">Shader Lab</a> · <a href="/toybox">Toybox</a>
+      </p>
+    </div>
+  </main>
+
+  <script>
+    import { mountSandboxApp } from '../../apps/sandbox-app.js';
+    const root = document.querySelector<HTMLElement>('[data-sandbox-root]');
+    mountSandboxApp(root);
+  </script>
+</BaseLayout>

@@ -1,0 +1,22 @@
+---
+import { SITE } from '../data/site';
+---
+
+<footer class="site-footer">
+  <div class="site-footer-inner">
+    <div>
+      <strong>{SITE.name}</strong> — WebGL shader lab &amp; creative coding container by{' '}
+      <a href={SITE.author.url} rel="author">{SITE.author.name}</a>
+    </div>
+    <nav aria-label="Footer">
+      <ul class="footer-links">
+        <li><a href="/">Index</a></li>
+        <li><a href="/lab">Lab</a></li>
+        <li><a href="/sandbox">Sandbox</a></li>
+        <li><a href="/toybox">Toybox</a></li>
+        <li><a href={SITE.author.url}>aliyev.ca</a></li>
+        <li><a href="https://github.com/kevinaliyev">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</footer>

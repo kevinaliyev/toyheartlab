@@ -1,6 +1,5 @@
 /**
- * Shared shader parameter descriptors and GLSL color/gradient helpers.
- * Designed to be imported by shaders and reused across Lab, Sandbox, and standalone Toybox apps.
+ * Shared shader parameter descriptors, study selector helper, and GLSL color/gradient helpers.
  */
 
 export function populateStudySelect(selectEl, studies) {

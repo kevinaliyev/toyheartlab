@@ -1,0 +1,70 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import '../styles/app-hud.css';
+import { SITE } from '../data/site';
+import { ALL_STUDIES } from '../shaders/studies.js';
+import type { ShaderStudy } from '../scripts/splash-canvas';
+
+const studies = ALL_STUDIES as ShaderStudy[];
+
+const title = 'Shader Lab — Live WebGL2 Procedural GLSL Studio | toyhe.art by Kevin Aliyev';
+const description =
+  'Interactive WebGL2 procedural shader viewer, Path Studio, and GLSL 300 es preset exporter on toyhe.art by Kevin Aliyev.';
+
+const labSchema = {
+  '@type': ['CollectionPage', 'CreativeWork'],
+  '@id': `${SITE.url}/lab#webpage`,
+  url: `${SITE.url}/lab`,
+  name: title,
+  description,
+  isPartOf: { '@id': `${SITE.url}/#website` },
+  author: { '@id': `${SITE.url}/#person` },
+  mainEntity: {
+    '@type': 'ItemList',
+    itemListElement: studies.map((study, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      item: {
+        '@type': 'CreativeWork',
+        name: study.name,
+        description: study.description,
+      },
+    })),
+  },
+};
+---
+
+<BaseLayout title={title} description={description} canonicalPath="/lab" schema={labSchema}>
+  <main id="main-content" class="webgl-app-shell" data-lab-root>
+    <div class="webgl-seo-fallback">
+      <p class="eyebrow">toyhe.art // 01 — lab</p>
+      <h1 class="page-title">Shader Lab</h1>
+      <p class="page-lead">
+        Interactive WebGL2 fullscreen-quad and two-pass ping-pong shader studio by{' '}
+        <a href={SITE.author.url}>{SITE.author.name}</a>. Enable JavaScript and WebGL2 to run all{' '}
+        {studies.length} procedural GLSL 300 es studies live, or navigate to{' '}
+        <a href="/">Index</a>, <a href="/sandbox">Sandbox</a>, and <a href="/toybox">Toybox</a>.
+      </p>
+      <ul class="spec-list" role="list">
+        {
+          studies.map((study, idx) => (
+            <li class="spec-row">
+              <span class="spec-num">{String(idx + 1).padStart(2, '0')}</span>
+              <span class="spec-name">{study.name}</span>
+              <span class="spec-summary">{study.description}</span>
+              <span class="spec-mode">
+                {study.mode === 'pingpong' ? 'Ping-pong FBO' : 'Single-pass'}
+              </span>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </main>
+
+  <script>
+    import { mountLabApp } from '../apps/lab-app.js';
+    const root = document.querySelector<HTMLElement>('[data-lab-root]');
+    mountLabApp(root);
+  </script>
+</BaseLayout>

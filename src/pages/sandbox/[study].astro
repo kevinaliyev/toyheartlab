@@ -1,0 +1,46 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import '../../styles/app-hud.css';
+import { SANDBOX_MODULES, type SandboxModuleSpec } from '../../data/site';
+
+export function getStaticPaths() {
+  return SANDBOX_MODULES.map((mod) => ({
+    params: { study: mod.slug },
+    props: { mod },
+  }));
+}
+
+interface Props {
+  mod: SandboxModuleSpec;
+}
+
+const { mod } = Astro.props;
+const title = `${mod.title} — Interactive WebGL2 Sandbox | toyhe.art by Kevin Aliyev`;
+const description = `${mod.description} Live interactive WebGL2 sandbox module on toyhe.art by Kevin Aliyev.`;
+---
+
+<BaseLayout title={title} description={description} canonicalPath={mod.href}>
+  <main
+    id="main-content"
+    class="webgl-app-shell"
+    data-sandbox-root
+    data-initial-study={mod.slug}
+  >
+    <div class="webgl-seo-fallback">
+      <p class="eyebrow">toyhe.art // sandbox — {mod.slug}</p>
+      <h1 class="page-title">{mod.title}</h1>
+      <p class="page-lead">{mod.description}</p>
+      <p class="page-lead" style="margin-top:24px;">
+        <a href="/sandbox">All Sandbox Modules</a> · <a href="/lab">Shader Lab</a> ·{' '}
+        <a href="/toybox">Toybox</a> · <a href="/">Index</a>
+      </p>
+    </div>
+  </main>
+
+  <script>
+    import { mountSandboxApp } from '../../apps/sandbox-app.js';
+    const root = document.querySelector<HTMLElement>('[data-sandbox-root]');
+    const initialStudyId = root?.dataset.initialStudy;
+    mountSandboxApp(root, { initialStudyId });
+  </script>
+</BaseLayout>

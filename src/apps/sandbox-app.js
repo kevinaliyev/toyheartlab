@@ -8,10 +8,8 @@ import { fluidAdvectStudy } from '../shaders/fluid-advect.js';
 import { bubbleScreenStudy } from '../shaders/bubble-screen.js';
 import { createLoadingOverlay } from '../core/loading-bar.js';
 import { KeyframeAnimator } from '../core/keyframe-animator.js';
-import { reloadShaderModule, connectShaderHotReload } from '../core/shader-hot-reload.js';
 import { buildFiltersDeckHTML, wireFiltersDeck } from '../core/filter-controls.js';
 import { initHudReorder } from '../core/hud-reorder.js';
-import { getThumbnail, createThumbnailSession } from '../core/thumbnail-store.js';
 import { populateStudySelect } from '../shaders/shader-params.js';
 
 const SANDBOX_STUDIES = [ferrofluidStudy, fluidAdvectStudy, bubbleScreenStudy];
@@ -23,48 +21,37 @@ const PERF_PRESETS = {
   ultra: { scale: 1.0, fps: 120 },
 };
 
-export function mount(root, options = {}) {
+export function mountSandboxApp(root, options = {}) {
+  if (!root) return () => {};
+
   root.innerHTML = `
     <div class="stage-stack">
-      <canvas id="gl-canvas"></canvas>
-      <canvas id="sim-canvas"></canvas>
+      <canvas id="gl-canvas" aria-label="Interactive WebGL2 sandbox canvas"></canvas>
+      <canvas id="sim-canvas" aria-label="2D and 3D field pole gizmo stage"></canvas>
     </div>
 
-    <div id="session-preview" class="session-preview" hidden>
-      <div class="session-preview-card">
-        <div class="session-thumb-wrap">
-          <img id="session-thumb-img" class="session-thumb-img" alt="" hidden />
-          <div id="session-thumb-empty" class="session-thumb-empty">Sandbox Ready</div>
-        </div>
-        <div class="session-preview-meta">
-          <div id="session-preview-title" class="session-preview-title">Sandbox</div>
-          <div id="session-preview-sub" class="session-preview-sub">Scene &amp; objects loaded — compile on play</div>
-        </div>
-        <button id="session-play-btn" type="button" class="btn-primary session-play-btn">▶ Compile &amp; Play</button>
-      </div>
-    </div>
-
-    <aside id="hud" class="hud">
+    <aside id="hud" class="hud" aria-label="Interactive Sandbox controls">
       <div class="hud-bar">
         <div class="hud-nav">
-          <a href="#sandbox" class="hud-back" title="Return to Sandbox">← Sandbox</a>
+          <a href="/" class="hud-back">← Index</a>
+          <h1 class="hud-title">Sandbox</h1>
         </div>
         <div class="hud-bar-actions">
-          <button id="lock-hud" type="button" class="hud-lock-btn" title="Unlock to reorder tabs">🔒</button>
+          <a href="/lab" class="hud-back">Lab</a>
+          <button id="lock-hud" type="button" class="hud-lock-btn" aria-label="Toggle HUD section reorder">Lock</button>
           <button id="toggle-hud" type="button">Hide (H)</button>
         </div>
       </div>
 
       <div class="hud-body">
-        <div class="actions hud-transport" style="grid-template-columns: 1fr 1fr auto;">
+        <div class="actions hud-transport">
           <button id="pause-btn" type="button">Pause</button>
-          <button id="reseed-btn" type="button">Re-seed</button>
-          <button id="hot-reload-btn" type="button" title="Hot-reload active shader (Shift+R)">↻</button>
+          <button id="reseed-btn" type="button">Re-seed (R)</button>
         </div>
 
         <div class="hud-shared-block">
           <div class="control-group">
-            <label for="study-select">Shader</label>
+            <label for="study-select">Shader Module</label>
             <select id="study-select"></select>
           </div>
 
@@ -99,7 +86,7 @@ export function mount(root, options = {}) {
               <button id="spawn-repel-btn" type="button">− Repel Pole</button>
             </div>
             <div class="actions" style="border-top:none; padding-top:0;">
-              <button id="spawn-orbit-btn" type="button">⟳ Orbit Pair</button>
+              <button id="spawn-orbit-btn" type="button">Orbit Pair</button>
               <button id="clear-objs-btn" type="button">Clear All</button>
             </div>
 
@@ -119,9 +106,7 @@ export function mount(root, options = {}) {
               </div>
 
               <div class="param-row">
-                <div class="param-header">
-                  <span>Motion Mode</span>
-                </div>
+                <label for="obj-mode-select" class="param-header"><span>Motion Mode</span></label>
                 <select id="obj-mode-select">
                   <option value="manual">Manual Drag / Throw</option>
                   <option value="orbit">Autonomous Orbit</option>
@@ -132,25 +117,25 @@ export function mount(root, options = {}) {
               <div class="param-row">
                 <div class="param-header">
                   <span>Height Above Dish (Z)</span>
-                  <span id="obj-z-val" class="param-val">0.06</span>
+                  <span id="obj-z-val" class="param-val">0.08</span>
                 </div>
-                <input id="obj-z-slider" type="range" min="0.01" max="0.32" step="0.005" value="0.065" />
+                <input id="obj-z-slider" type="range" min="0.01" max="0.32" step="0.005" value="0.075" />
               </div>
 
               <div class="param-row">
                 <div class="param-header">
                   <span>Field Charge / Polarity</span>
-                  <span id="obj-charge-val" class="param-val">1.20</span>
+                  <span id="obj-charge-val" class="param-val">1.45</span>
                 </div>
-                <input id="obj-charge-slider" type="range" min="-2.5" max="2.5" step="0.05" value="1.2" />
+                <input id="obj-charge-slider" type="range" min="-2.5" max="2.5" step="0.05" value="1.45" />
               </div>
 
               <div class="param-row">
                 <div class="param-header">
                   <span>Field Radius</span>
-                  <span id="obj-radius-val" class="param-val">0.07</span>
+                  <span id="obj-radius-val" class="param-val">0.072</span>
                 </div>
-                <input id="obj-radius-slider" type="range" min="0.025" max="0.18" step="0.005" value="0.065" />
+                <input id="obj-radius-slider" type="range" min="0.025" max="0.18" step="0.005" value="0.072" />
               </div>
             </div>
 
@@ -164,7 +149,7 @@ export function mount(root, options = {}) {
           <summary>Object Keyframes</summary>
           <div class="builder-section">
             <div class="actions" style="border-top:none; padding-top:0;">
-              <button id="kf-play-btn" type="button">▶ Play Timeline</button>
+              <button id="kf-play-btn" type="button">Play Timeline</button>
               <button id="kf-add-btn" type="button">+ Keyframe (K)</button>
             </div>
             <div class="param-row">
@@ -192,12 +177,6 @@ export function mount(root, options = {}) {
 
   const glCanvas = root.querySelector('#gl-canvas');
   const simCanvas = root.querySelector('#sim-canvas');
-  const sessionPreview = root.querySelector('#session-preview');
-  const sessionThumbImg = root.querySelector('#session-thumb-img');
-  const sessionThumbEmpty = root.querySelector('#session-thumb-empty');
-  const sessionPreviewTitle = root.querySelector('#session-preview-title');
-  const sessionPreviewSub = root.querySelector('#session-preview-sub');
-  const sessionPlayBtn = root.querySelector('#session-play-btn');
   const hud = root.querySelector('#hud');
   const hudBody = root.querySelector('.hud-body');
   const lockHudBtn = root.querySelector('#lock-hud');
@@ -212,7 +191,6 @@ export function mount(root, options = {}) {
   const paramsContainer = root.querySelector('#params-container');
   const pauseBtn = root.querySelector('#pause-btn');
   const reseedBtn = root.querySelector('#reseed-btn');
-  const hotReloadBtn = root.querySelector('#hot-reload-btn');
 
   const spawnAttractBtn = root.querySelector('#spawn-attract-btn');
   const spawnRepelBtn = root.querySelector('#spawn-repel-btn');
@@ -248,15 +226,13 @@ export function mount(root, options = {}) {
   initHudReorder({ hud, hudBody, lockBtn: lockHudBtn, storageKey: 'toyheart.hudOrder.sandbox.v1' });
   const animator = new KeyframeAnimator();
 
-  let activeStudy =
-    (options.initialStudyId && SANDBOX_STUDIES.find((s) => s.id === options.initialStudyId)) || SANDBOX_STUDIES[0];
+  const urlParams = new URLSearchParams(window.location.search);
+  const requestedId = options.initialStudyId || urlParams.get('study');
+
+  let activeStudy = SANDBOX_STUDIES.find((s) => s.id === requestedId) || SANDBOX_STUDIES[0];
   let activeParams = {};
   let seed = Math.random() * 100;
-  let compiledStudyId = null;
-  const thumbSession = createThumbnailSession({
-    engine,
-    getCanvases: () => [glCanvas, simCanvas],
-  });
+  let destroyed = false;
 
   function applyPalette(paletteKey) {
     const pal = PALETTES[paletteKey] || PALETTES.archival;
@@ -274,21 +250,6 @@ export function mount(root, options = {}) {
     engine.setUniform('u_gradD', grad.d);
   }
 
-  function showSessionPreview(study) {
-    sessionPreview.hidden = false;
-    sessionPreviewTitle.textContent = study.name;
-    sessionPreviewSub.textContent = `${study.mode === 'pingpong' ? 'Ping-Pong FBO' : '3D SDF Raymarcher'} · Ready to compile`;
-    const thumb = getThumbnail(`sandbox:${study.id}`);
-    if (thumb) {
-      sessionThumbImg.src = thumb;
-      sessionThumbImg.hidden = false;
-      sessionThumbEmpty.hidden = true;
-    } else {
-      sessionThumbImg.hidden = true;
-      sessionThumbEmpty.hidden = false;
-    }
-  }
-
   function applyAllActiveUniforms() {
     engine.setUniform('u_seed', seed);
     engine.setUniform('u_sandboxMode', 1.0);
@@ -297,48 +258,6 @@ export function mount(root, options = {}) {
     for (const [k, v] of Object.entries(activeParams)) {
       engine.setUniform(k, v);
     }
-  }
-
-  async function compileAndPlayActiveStudy() {
-    const targetStudy = activeStudy;
-    if (compiledStudyId === targetStudy.id) {
-      if (compiledStudyId) thumbSession.captureNow({ force: false });
-
-    sessionPreview.hidden = true;
-      engine.setPaused(false);
-      pauseBtn.textContent = 'Pause';
-      return;
-    }
-
-    if (compiledStudyId) thumbSession.captureNow({ force: false });
-
-    sessionPreview.hidden = true;
-    loader.show(`Compiling ${targetStudy.name}...`, 15);
-    const onProg = (pct, msg) => loader.setProgress(pct, msg);
-
-    let committed = false;
-    try {
-      if (targetStudy.mode === 'pingpong') {
-        committed = await engine.loadPingPongShadersAsync(targetStudy.simShader, targetStudy.displayShader, onProg);
-        if (committed) engine.resetSimulation();
-      } else {
-        committed = await engine.loadFragmentShaderAsync(targetStudy.fragmentShader, onProg);
-      }
-    } finally {
-      loader.hide();
-    }
-    if (!committed) return;
-
-    compiledStudyId = targetStudy.id;
-    applyAllActiveUniforms();
-    engine.setPaused(false);
-    pauseBtn.textContent = 'Pause';
-    stage.stepAndRender(0.016, 0);
-
-    thumbSession.arm({
-      keys: [`sandbox:${targetStudy.id}`, 'app:sandbox'],
-      study: targetStudy,
-    });
   }
 
   function updateSelectedInspector(obj) {
@@ -370,7 +289,6 @@ export function mount(root, options = {}) {
       const dot = document.createElement('span');
       dot.className = 'kf-diamond';
       dot.style.left = `${(kf.t / animator.duration) * 100}%`;
-      dot.title = `${kf.t.toFixed(2)}s`;
       kfMarkers.appendChild(dot);
     }
   }
@@ -402,8 +320,8 @@ export function mount(root, options = {}) {
     stage.clearObjects();
     const north = new MagnetNode({
       name: 'Magnet 1',
-      x: 0.50,
-      y: 0.50,
+      x: 0.5,
+      y: 0.5,
       z: 0.075,
       radius: 0.072,
       charge: 1.45,
@@ -412,18 +330,17 @@ export function mount(root, options = {}) {
     stage.addObject(north);
   }
 
-  function loadStudy(studyId) {
+  async function loadAndCompileStudy(studyId) {
     const found = SANDBOX_STUDIES.find((s) => s.id === studyId);
-    if (!found) return;
+    if (!found || destroyed) return;
     activeStudy = found;
     activeParams = {};
-    compiledStudyId = null;
     studySelect.value = found.id;
     studyDesc.textContent = activeStudy.description;
     paletteGroup.hidden = activeStudy.usesTritone === false;
     gradientGroup.hidden = !activeStudy.usesGradient;
 
-    for (const param of activeStudy.params) {
+    for (const param of activeStudy.params || []) {
       let val = param.type === 'toggle' ? (param.default ? 1 : 0) : param.default;
       if (param.key === 'u_emitters' && stage.objects.length > 0) {
         val = 0;
@@ -435,9 +352,10 @@ export function mount(root, options = {}) {
 
     renderParamControls({
       container: paramsContainer,
-      params: activeStudy.params,
+      params: activeStudy.params || [],
       values: activeParams,
       onChange: (key, val) => {
+        activeParams[key] = val;
         engine.setUniform(key, val);
         if (key === 'u_viewMode') {
           stage.viewMode = val;
@@ -445,10 +363,26 @@ export function mount(root, options = {}) {
       },
     });
 
-    // Defer GPU compilation until the user clicks Play
-    engine.setPaused(true);
-    pauseBtn.textContent = 'Play';
-    showSessionPreview(activeStudy);
+    loader.show(`Compiling ${found.name}...`, 15);
+    const onProg = (pct, msg) => loader.setProgress(pct, msg);
+
+    let committed = false;
+    try {
+      if (found.mode === 'pingpong') {
+        committed = await engine.loadPingPongShadersAsync(found.simShader, found.displayShader, onProg);
+        if (committed) engine.resetSimulation();
+      } else {
+        committed = await engine.loadFragmentShaderAsync(found.fragmentShader, onProg);
+      }
+    } finally {
+      loader.hide();
+    }
+    if (!committed || destroyed) return;
+
+    applyAllActiveUniforms();
+    engine.setPaused(false);
+    pauseBtn.textContent = 'Pause';
+    stage.stepAndRender(0.016, 0);
   }
 
   populateStudySelect(studySelect, SANDBOX_STUDIES);
@@ -467,7 +401,10 @@ export function mount(root, options = {}) {
     gradientSelect.appendChild(opt);
   }
 
-  studySelect.addEventListener('change', () => loadStudy(studySelect.value));
+  studySelect.addEventListener('change', () => {
+    window.history.replaceState({}, '', `/sandbox/${studySelect.value}`);
+    loadAndCompileStudy(studySelect.value);
+  });
   paletteSelect.addEventListener('change', () => applyPalette(paletteSelect.value));
   gradientSelect.addEventListener('change', () => applyGradient(gradientSelect.value));
 
@@ -478,15 +415,7 @@ export function mount(root, options = {}) {
     filters.syncScaleDisplay(preset.scale);
   });
 
-  sessionPlayBtn.addEventListener('click', () => {
-    compileAndPlayActiveStudy();
-  });
-
   pauseBtn.addEventListener('click', () => {
-    if (compiledStudyId !== activeStudy.id) {
-      compileAndPlayActiveStudy();
-      return;
-    }
     const nextPaused = !engine.paused;
     engine.setPaused(nextPaused);
     pauseBtn.textContent = nextPaused ? 'Play' : 'Pause';
@@ -531,7 +460,7 @@ export function mount(root, options = {}) {
   spawnOrbitBtn.addEventListener('click', () => {
     stage.addObject(
       new MagnetNode({
-        name: `Orbiter +`,
+        name: 'Orbiter +',
         x: 0.5,
         y: 0.5,
         radius: 0.07,
@@ -544,7 +473,7 @@ export function mount(root, options = {}) {
     );
     stage.addObject(
       new MagnetNode({
-        name: `Orbiter −`,
+        name: 'Orbiter −',
         x: 0.5,
         y: 0.5,
         radius: 0.065,
@@ -558,19 +487,14 @@ export function mount(root, options = {}) {
   });
 
   clearObjsBtn.addEventListener('click', () => stage.clearObjects());
-
   toggleGizmosInput.addEventListener('change', () => {
     stage.showGizmos = toggleGizmosInput.checked;
   });
-
   toggleCursorFieldInput.addEventListener('change', () => {
     stage.pointerFieldEnabled = toggleCursorFieldInput.checked;
   });
-
   deleteObjBtn.addEventListener('click', () => {
-    if (stage.selectedObject) {
-      stage.removeObject(stage.selectedObject);
-    }
+    if (stage.selectedObject) stage.removeObject(stage.selectedObject);
   });
 
   objModeSelect.addEventListener('change', () => {
@@ -608,7 +532,7 @@ export function mount(root, options = {}) {
 
   kfPlayBtn.addEventListener('click', () => {
     animator.playing = !animator.playing;
-    kfPlayBtn.textContent = animator.playing ? '⏸ Pause Timeline' : '▶ Play Timeline';
+    kfPlayBtn.textContent = animator.playing ? 'Pause Timeline' : 'Play Timeline';
   });
 
   kfAddBtn.addEventListener('click', () => {
@@ -618,7 +542,7 @@ export function mount(root, options = {}) {
 
   kfScrubber.addEventListener('input', () => {
     animator.playing = false;
-    kfPlayBtn.textContent = '▶ Play Timeline';
+    kfPlayBtn.textContent = 'Play Timeline';
     animator.setPlayhead(parseFloat(kfScrubber.value), stage.objects);
   });
 
@@ -632,46 +556,22 @@ export function mount(root, options = {}) {
     animator.clearTrack(stage.selectedObject);
   });
 
-  async function hotReloadActiveShader() {
-    const targetId = activeStudy.id;
-    const fresh = await reloadShaderModule(targetId);
-    if (!fresh) return;
-    const idx = SANDBOX_STUDIES.findIndex((s) => s.id === targetId);
-    if (idx >= 0) SANDBOX_STUDIES[idx] = fresh;
-    activeStudy = fresh;
-
-    if (compiledStudyId === targetId) {
-      compiledStudyId = null;
-      await compileAndPlayActiveStudy();
-    }
-  }
-
-  hotReloadBtn.addEventListener('click', hotReloadActiveShader);
-
-  const disconnectWatch = connectShaderHotReload((file, map) => {
-    const entry = map[activeStudy.id];
-    if (entry && (entry.file === file || file === 'common.glsl.js')) {
-      hotReloadActiveShader();
-    }
-  });
-
   function toggleHud() {
     const collapsed = hud.classList.toggle('collapsed');
     toggleHudBtn.textContent = collapsed ? 'Show GUI (H)' : 'Hide (H)';
   }
 
   const onKeyDown = (e) => {
-    if (e.target?.tagName === 'INPUT' && e.target?.type === 'text') return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'TEXTAREA') return;
     if (e.key === 'h' || e.key === 'H') toggleHud();
     if (e.key === 'p' || e.key === 'P') pauseBtn.click();
-    if (e.key === 'r' || e.key === 'R') {
-      if (e.shiftKey) hotReloadActiveShader();
-      else reseedBtn.click();
-    }
+    if (e.key === 'r' || e.key === 'R') reseedBtn.click();
     if ((e.key === 'k' || e.key === 'K') && stage.selectedObject) {
       animator.addKeyframe(stage.selectedObject, animator.playhead);
     }
   };
+
   const onResize = () => {
     engine.resize();
     stage.resize();
@@ -679,7 +579,7 @@ export function mount(root, options = {}) {
 
   toggleHudBtn.addEventListener('click', toggleHud);
   window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('resize', onResize);
+  window.addEventListener('resize', onResize, { passive: true });
 
   engine.setFrameHook((elapsed, dt) => {
     animator.step(dt, stage.objects);
@@ -687,21 +587,22 @@ export function mount(root, options = {}) {
   });
 
   spawnStarterObjects();
-  loadStudy(activeStudy.id);
+  loadAndCompileStudy(activeStudy.id);
   engine.start();
-  if (options.autoPlay) {
-    compileAndPlayActiveStudy();
+
+  function destroy() {
+    if (destroyed) return;
+    destroyed = true;
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('resize', onResize);
+    loader.destroy();
+    engine.destroy({ loseContext: true });
   }
 
-  return {
-    destroy() {
-      disconnectWatch();
-      thumbSession.destroy();
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('resize', onResize);
-      loader.destroy();
-      engine.destroy();
-      root.innerHTML = '';
-    },
-  };
+  window.addEventListener('pagehide', (e) => {
+    if (!e.persisted) destroy();
+  });
+  document.addEventListener('astro:before-swap', destroy, { once: true });
+
+  return destroy;
 }

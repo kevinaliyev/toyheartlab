@@ -1,0 +1,38 @@
+---
+import { SITE } from '../data/site';
+
+const pathname = Astro.url.pathname.replace(/\/+$/, '') || '/';
+
+const navItems = [
+  { href: '/', label: 'Index' },
+  { href: '/lab', label: 'Lab' },
+  { href: '/sandbox', label: 'Sandbox' },
+  { href: '/toybox', label: 'Toybox' },
+];
+---
+
+<header class="site-header">
+  <div class="site-header-inner">
+    <a href="/" class="site-brand">{SITE.wordmark}</a>
+    <nav aria-label="Primary">
+      <ul class="nav-list">
+        {
+          navItems.map((item) => {
+            const isCurrent = pathname === item.href;
+            return (
+              <li>
+                <a
+                  href={item.href}
+                  class="nav-link"
+                  aria-current={isCurrent ? 'page' : undefined}
+                >
+                  {item.label}
+                </a>
+              </li>
+            );
+          })
+        }
+      </ul>
+    </nav>
+  </div>
+</header>

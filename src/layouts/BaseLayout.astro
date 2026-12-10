@@ -1,0 +1,130 @@
+---
+import '../styles/global.css';
+import { SITE } from '../data/site';
+
+export interface Props {
+  title: string;
+  description: string;
+  ogImage?: string;
+  canonicalPath?: string;
+  noindex?: boolean;
+  schema?: Record<string, unknown> | Array<Record<string, unknown>>;
+}
+
+const {
+  title,
+  description,
+  ogImage = SITE.defaultOgImage,
+  canonicalPath,
+  noindex = false,
+  schema,
+} = Astro.props;
+
+const siteOrigin = Astro.site ?? new URL(SITE.url);
+
+function normalizePath(rawPath: string): string {
+  const withLeading = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
+  if (withLeading === '/') return '/';
+  return withLeading.replace(/\/+$/, '');
+}
+
+const resolvedPath = normalizePath(canonicalPath ?? Astro.url.pathname);
+const canonicalUrl = new URL(resolvedPath, siteOrigin).toString();
+const ogImageUrl = new URL(ogImage, siteOrigin).toString();
+const robotsContent = noindex
+  ? 'noindex, follow'
+  : 'index, follow, max-image-preview:large';
+
+const personEntity = {
+  '@type': 'Person',
+  '@id': `${SITE.url}/#person`,
+  name: SITE.author.name,
+  alternateName: SITE.author.shortName,
+  url: SITE.author.url,
+  sameAs: [...SITE.author.sameAs],
+};
+
+const websiteEntity = {
+  '@type': 'WebSite',
+  '@id': `${SITE.url}/#website`,
+  url: `${SITE.url}/`,
+  name: SITE.name,
+  alternateName: ['toyheart', 'toyheart.', 'toyhe.art shader lab'],
+  description:
+    'Interactive WebGL2 procedural shader lab, creative coding space, and public web project container by Kevin Aliyev.',
+  inLanguage: 'en',
+  author: { '@id': `${SITE.url}/#person` },
+  creator: { '@id': `${SITE.url}/#person` },
+};
+
+const defaultPageEntity = {
+  '@type': ['CollectionPage', 'CreativeWork'],
+  '@id': `${canonicalUrl}#webpage`,
+  url: canonicalUrl,
+  name: title,
+  description,
+  isPartOf: { '@id': `${SITE.url}/#website` },
+  author: { '@id': `${SITE.url}/#person` },
+  creator: { '@id': `${SITE.url}/#person` },
+  inLanguage: 'en',
+};
+
+const extraEntities = schema
+  ? Array.isArray(schema)
+    ? schema
+    : [schema]
+  : [defaultPageEntity];
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [websiteEntity, personEntity, ...extraEntities],
+};
+---
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="author" content={SITE.author.name} />
+    <meta name="robots" content={robotsContent} />
+    {!noindex && <link rel="canonical" href={canonicalUrl} />}
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={SITE.name} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:image" content={ogImageUrl} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="toyhe.art — WebGL2 Shader Lab & Creative Coding by Kevin Aliyev"
+    />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImageUrl} />
+
+    {!noindex && (
+      <script
+        is:inline
+        type="application/ld+json"
+        set:html={JSON.stringify(jsonLd)}
+      />
+    )}
+    <slot name="head" />
+  </head>
+  <body>
+    <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+    <slot />
+  </body>
+</html>

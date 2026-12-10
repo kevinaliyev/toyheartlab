@@ -2,7 +2,6 @@ import { GLEngine } from '../gl-engine.js';
 import { PALETTES, GRADIENTS } from '../palettes.js';
 import {
   loadSavedPresets,
-  syncPresetsFromDisk,
   savePreset,
   deletePreset,
   saveExportToDiskOrDownload,
@@ -13,10 +12,8 @@ import { ALL_STUDIES } from '../shaders/studies.js';
 import { renderParamControls } from '../core/gui-builder.js';
 import { createLoadingOverlay } from '../core/loading-bar.js';
 import { PathStudio } from '../core/path-studio.js';
-import { reloadShaderModule, connectShaderHotReload } from '../core/shader-hot-reload.js';
 import { buildFiltersDeckHTML, wireFiltersDeck } from '../core/filter-controls.js';
 import { initHudReorder } from '../core/hud-reorder.js';
-import { createThumbnailSession } from '../core/thumbnail-store.js';
 import { populateStudySelect } from '../shaders/shader-params.js';
 
 const STUDIES = ALL_STUDIES;
@@ -28,28 +25,30 @@ const PERF_PRESETS = {
   ultra: { scale: 1.0, fps: 120 },
 };
 
-export function mount(root) {
+export function mountLabApp(root, options = {}) {
+  if (!root) return () => {};
+
   root.innerHTML = `
-    <canvas id="gl-canvas"></canvas>
+    <canvas id="gl-canvas" aria-label="Procedural WebGL2 shader canvas"></canvas>
     <canvas id="path-canvas" class="path-overlay-canvas" hidden></canvas>
 
-    <aside id="hud" class="hud">
+    <aside id="hud" class="hud" aria-label="Shader Lab controls">
       <div class="hud-bar">
         <div class="hud-nav">
-          <a href="#home" class="hud-back" title="Return to Home">← Home</a>
-          <span class="hud-title">Lab</span>
+          <a href="/" class="hud-back">← Index</a>
+          <h1 class="hud-title">Lab</h1>
         </div>
         <div class="hud-bar-actions">
-          <button id="lock-hud" type="button" class="hud-lock-btn" title="Unlock to reorder tabs">🔒</button>
+          <a href="/sandbox" class="hud-back">Sandbox</a>
+          <button id="lock-hud" type="button" class="hud-lock-btn" aria-label="Toggle HUD section reorder">Lock</button>
           <button id="toggle-hud" type="button">Hide (H)</button>
         </div>
       </div>
 
       <div class="hud-body">
-        <div class="actions hud-transport" style="grid-template-columns: 1fr 1fr auto;">
+        <div class="actions hud-transport">
           <button id="pause-btn" type="button">Pause</button>
-          <button id="reseed-btn" type="button">Re-seed</button>
-          <button id="hot-reload-btn" type="button" title="Hot-reload active shader (Shift+R)">↻</button>
+          <button id="reseed-btn" type="button">Re-seed (R)</button>
         </div>
 
         <div class="hud-shared-block">
@@ -93,22 +92,22 @@ export function mount(root) {
               <input id="toggle-path-draw" type="checkbox" class="param-toggle" />
             </label>
             <div class="param-row">
-              <div class="param-header"><span>Pen Assist Tool</span></div>
+              <label for="path-tool-select" class="param-header"><span>Pen Assist Tool</span></label>
               <select id="path-tool-select">
                 <option value="smart" selected>Smart Smooth (RDP + Spline)</option>
                 <option value="magnetic">Magnetic Snap (Edges &amp; Symmetry)</option>
               </select>
             </div>
             <div class="builder-row">
-              <input id="path-trace-text" type="text" placeholder="Trace word (e.g. toyheart)..." value="toyheart" />
+              <input id="path-trace-text" type="text" aria-label="Word to trace" placeholder="Trace word..." value="toyheart" />
               <button id="path-trace-btn" type="button">Trace</button>
             </div>
             <div class="actions" style="border-top:none; padding-top:0;">
-              <button id="path-heart-btn" type="button">♥ Heart</button>
-              <button id="path-spiral-btn" type="button">◎ Spiral</button>
+              <button id="path-heart-btn" type="button">Heart</button>
+              <button id="path-spiral-btn" type="button">Spiral</button>
             </div>
             <div class="actions" style="border-top:none; padding-top:0;">
-              <button id="path-inf-btn" type="button">∞ Loop</button>
+              <button id="path-inf-btn" type="button">Infinity</button>
               <button id="path-clear-btn" type="button">Clear Paths</button>
             </div>
             <div id="path-status" class="builder-status">Using built-in study paths (0 custom)</div>
@@ -119,11 +118,11 @@ export function mount(root) {
           <summary>Presets &amp; Export</summary>
           <div class="builder-section">
             <div class="builder-row">
-              <input id="preset-name" type="text" placeholder="Preset name..." />
+              <input id="preset-name" type="text" aria-label="Preset name" placeholder="Preset name..." />
               <button id="save-preset-btn" type="button">Save</button>
             </div>
             <div class="builder-row">
-              <select id="preset-select">
+              <select id="preset-select" aria-label="Saved presets">
                 <option value="">-- Saved presets --</option>
               </select>
               <button id="load-preset-btn" type="button">Load</button>
@@ -164,7 +163,6 @@ export function mount(root) {
   const paramsContainer = root.querySelector('#params-container');
   const pauseBtn = root.querySelector('#pause-btn');
   const reseedBtn = root.querySelector('#reseed-btn');
-  const hotReloadBtn = root.querySelector('#hot-reload-btn');
   const togglePathDraw = root.querySelector('#toggle-path-draw');
   const pathToolSelect = root.querySelector('#path-tool-select');
   const pathTraceText = root.querySelector('#path-trace-text');
@@ -195,10 +193,16 @@ export function mount(root) {
   const loader = createLoadingOverlay(root);
   const filters = wireFiltersDeck(root, canvas, engine);
   initHudReorder({ hud, hudBody, lockBtn: lockHudBtn, storageKey: 'toyheart.hudOrder.lab.v1' });
-  const thumbSession = createThumbnailSession({
-    engine,
-    getCanvases: () => [canvas],
-  });
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const queryStudyId = options.initialStudyId || urlParams.get('study');
+
+  let activeStudy = STUDIES.find((s) => s.id === queryStudyId) || STUDIES[0];
+  let activeParams = {};
+  let pigmentHexes = [];
+  let seed = Math.random() * 100;
+  let destroyed = false;
+
   const pathStudio = new PathStudio(pathCanvas, (strokes) => {
     pathStatus.textContent =
       strokes.length > 0
@@ -208,10 +212,6 @@ export function mount(root) {
       engine.resetSimulation();
     }
   });
-  let activeStudy = STUDIES[0];
-  let activeParams = {};
-  let pigmentHexes = [];
-  let seed = Math.random() * 100;
 
   function applyPalette(paletteKey) {
     const pal = PALETTES[paletteKey] || PALETTES.archival;
@@ -250,7 +250,6 @@ export function mount(root) {
           }
           return;
         }
-        // Drive any object-aware shader (e.g. fluid-advect) along custom paths
         const objs = pathStudio.strokes.map((_s, idx) => {
           const sample = pathStudio.sampleBrushAt(elapsed, idx, 0.02, aspect, false);
           return {
@@ -274,8 +273,7 @@ export function mount(root) {
 
   async function loadStudy(studyId, overrides = null) {
     const found = STUDIES.find((s) => s.id === studyId);
-    if (!found) return;
-    thumbSession.captureNow({ force: false });
+    if (!found || destroyed) return;
     activeStudy = found;
     activeParams = {};
     studySelect.value = found.id;
@@ -299,7 +297,11 @@ export function mount(root) {
     let committed = false;
     try {
       if (activeStudy.mode === 'pingpong') {
-        committed = await engine.loadPingPongShadersAsync(activeStudy.simShader, activeStudy.displayShader, onProg);
+        committed = await engine.loadPingPongShadersAsync(
+          activeStudy.simShader,
+          activeStudy.displayShader,
+          onProg
+        );
         if (committed) engine.resetSimulation();
       } else {
         committed = await engine.loadFragmentShaderAsync(activeStudy.fragmentShader, onProg);
@@ -307,19 +309,15 @@ export function mount(root) {
     } finally {
       loader.hide();
     }
-    if (!committed) return;
+    if (!committed || destroyed) return;
 
     engine.setUniform('u_seed', seed);
     applyPalette(paletteSelect.value);
     applyGradient(gradientSelect.value);
     bindFrameHooks();
-    thumbSession.arm({
-      keys: [`lab:${activeStudy.id}`, 'app:lab'],
-      study: activeStudy,
-    });
 
     paramsContainer.innerHTML = '';
-    for (const param of activeStudy.params) {
+    for (const param of activeStudy.params || []) {
       const isToggle = param.type === 'toggle';
       const rawVal = overrides?.params?.[param.key] ?? param.default;
       const initialVal = isToggle ? (rawVal ? 1 : 0) : rawVal;
@@ -336,9 +334,10 @@ export function mount(root) {
 
     renderParamControls({
       container: paramsContainer,
-      params: activeStudy.params,
+      params: activeStudy.params || [],
       values: activeParams,
       onChange: (key, val) => {
+        activeParams[key] = val;
         engine.setUniform(key, val);
       },
       pigmentScale: activeStudy.pigmentScale || null,
@@ -365,7 +364,12 @@ export function mount(root) {
     gradientSelect.appendChild(opt);
   }
 
-  studySelect.addEventListener('change', () => loadStudy(studySelect.value));
+  studySelect.addEventListener('change', () => {
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set('study', studySelect.value);
+    window.history.replaceState({}, '', nextUrl);
+    loadStudy(studySelect.value);
+  });
   paletteSelect.addEventListener('change', () => applyPalette(paletteSelect.value));
   gradientSelect.addEventListener('change', () => applyGradient(gradientSelect.value));
 
@@ -437,11 +441,10 @@ export function mount(root) {
 
   savePresetBtn.addEventListener('click', async () => {
     const name = presetNameInput.value.trim() || `${activeStudy.id}-${Date.now().toString(36)}`;
-    const { preset, diskFile, renamed } = await savePreset(name, getCurrentSnapshot(name));
+    const { preset, renamed } = await savePreset(name, getCurrentSnapshot(name));
     presetNameInput.value = preset.name;
     refreshPresetDropdown(preset.name);
-    const suffix = renamed ? ' (deduplicated)' : '';
-    setStatus(diskFile ? `Saved ${diskFile}${suffix}` : `Saved "${preset.name}"${suffix}`);
+    setStatus(`Saved "${preset.name}"${renamed ? ' (deduplicated)' : ''}`);
   });
 
   loadPresetBtn.addEventListener('click', () => {
@@ -516,12 +519,12 @@ export function mount(root) {
   exportShaderBtn.addEventListener('click', async () => {
     const obj = buildCurrentShaderExport();
     const slug = obj.id.split(':').pop() || 'shader';
-    const { diskFile } = await saveExportToDiskOrDownload(
+    await saveExportToDiskOrDownload(
       `${slug}.shader.js`,
       serializeShaderModule(obj),
       'application/javascript'
     );
-    setStatus(diskFile ? `Exported ${diskFile}` : `Downloaded ${slug}.shader.js`);
+    setStatus(`Downloaded ${slug}.shader.js`);
   });
 
   copyShaderBtn.addEventListener('click', async () => {
@@ -534,45 +537,19 @@ export function mount(root) {
     }
   });
 
-  async function hotReloadActiveShader() {
-    const targetId = activeStudy.id;
-    try {
-      const fresh = await reloadShaderModule(targetId);
-      if (!fresh) return;
-      const idx = STUDIES.findIndex((s) => s.id === targetId);
-      if (idx >= 0) STUDIES[idx] = fresh;
-      const savedParams = { ...activeParams };
-      const savedPigments = [...pigmentHexes];
-      await loadStudy(targetId, { params: savedParams, pigments: savedPigments });
-      setStatus(`Hot-reloaded ${fresh.name}`);
-    } catch (err) {
-      setStatus(`Hot-reload error: ${err.message}`);
-    }
-  }
-
-  hotReloadBtn.addEventListener('click', hotReloadActiveShader);
-
-  const disconnectWatch = connectShaderHotReload((file, map) => {
-    const entry = map[activeStudy.id];
-    if (entry && (entry.file === file || file === 'common.glsl.js')) {
-      hotReloadActiveShader();
-    }
-  });
-
   function toggleHud() {
     const collapsed = hud.classList.toggle('collapsed');
     toggleHudBtn.textContent = collapsed ? 'Show GUI (H)' : 'Hide (H)';
   }
 
   const onKeyDown = (e) => {
-    if (e.target?.tagName === 'INPUT' && e.target?.type === 'text') return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'TEXTAREA') return;
     if (e.key === 'h' || e.key === 'H') toggleHud();
     if (e.key === 'p' || e.key === 'P') pauseBtn.click();
-    if (e.key === 'r' || e.key === 'R') {
-      if (e.shiftKey) hotReloadActiveShader();
-      else reseedBtn.click();
-    }
+    if (e.key === 'r' || e.key === 'R') reseedBtn.click();
   };
+
   const onResize = () => {
     engine.resize();
     pathStudio.resize();
@@ -581,28 +558,27 @@ export function mount(root) {
 
   toggleHudBtn.addEventListener('click', toggleHud);
   window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('resize', onResize);
+  window.addEventListener('resize', onResize, { passive: true });
 
   refreshPresetDropdown();
-  syncPresetsFromDisk().then(({ diskAvailable }) => {
-    refreshPresetDropdown();
-    if (diskAvailable) setStatus('Disk sync active (presets/ & exports/)');
-  });
-
   loadStudy(activeStudy.id);
   engine.setPaused(false);
   pauseBtn.textContent = 'Pause';
   engine.start();
 
-  return {
-    destroy() {
-      disconnectWatch();
-      thumbSession.destroy();
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('resize', onResize);
-      loader.destroy();
-      engine.destroy();
-      root.innerHTML = '';
-    },
-  };
+  function destroy() {
+    if (destroyed) return;
+    destroyed = true;
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('resize', onResize);
+    loader.destroy();
+    engine.destroy({ loseContext: true });
+  }
+
+  window.addEventListener('pagehide', (e) => {
+    if (!e.persisted) destroy();
+  });
+  document.addEventListener('astro:before-swap', destroy, { once: true });
+
+  return destroy;
 }

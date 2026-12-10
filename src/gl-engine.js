@@ -601,35 +601,24 @@ export class GLEngine {
     this.elapsed = 0;
   }
 
-  captureThumbnail(maxWidth = 960) {
-    try {
-      this.renderFrame();
-      const w = this.canvas.width;
-      const h = this.canvas.height;
-      if (!w || !h) return null;
-      const scale = Math.min(1, maxWidth / w);
-      const tw = Math.max(1, Math.round(w * scale));
-      const th = Math.max(1, Math.round(h * scale));
-      const tmp = document.createElement('canvas');
-      tmp.width = tw;
-      tmp.height = th;
-      const ctx = tmp.getContext('2d');
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(this.canvas, 0, 0, tw, th);
-      const webp = tmp.toDataURL('image/webp', 0.90);
-      return webp.startsWith('data:image/webp') ? webp : tmp.toDataURL('image/png');
-    } catch {
-      return null;
-    }
-  }
-
-  destroy() {
+  destroy({ loseContext = false } = {}) {
+    this._loadToken += 1;
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
     this._clearPrograms();
     this._destroyFBOs();
+    if (this.vao) {
+      this.gl.deleteVertexArray(this.vao);
+      this.vao = null;
+    }
+    if (this.vbo) {
+      this.gl.deleteBuffer(this.vbo);
+      this.vbo = null;
+    }
+    if (loseContext) {
+      this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    }
   }
 }

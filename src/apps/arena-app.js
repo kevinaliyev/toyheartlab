@@ -9,7 +9,6 @@ import { zebraRunwayStudy } from '../shaders/zebra-runway.js';
 import { fractalPrngStudy } from '../shaders/fractal-prng.js';
 import { createLoadingOverlay } from '../core/loading-bar.js';
 import { initHudReorder } from '../core/hud-reorder.js';
-import { createThumbnailSession } from '../core/thumbnail-store.js';
 import { populateStudySelect } from '../shaders/shader-params.js';
 
 const ARENA_GRID_SHADER = {
@@ -56,21 +55,23 @@ const PERF_PRESETS = {
   ultra: { scale: 1.0, fps: 120 },
 };
 
-export function mount(root) {
+export function mountArenaApp(root) {
+  if (!root) return () => {};
+
   root.innerHTML = `
     <div class="stage-stack">
-      <canvas id="gl-canvas"></canvas>
-      <canvas id="sim-canvas"></canvas>
+      <canvas id="gl-canvas" aria-label="Arena reactive WebGL2 shader backdrop"></canvas>
+      <canvas id="sim-canvas" aria-label="2D fighter arena canvas"></canvas>
     </div>
 
-    <aside id="hud" class="hud">
+    <aside id="hud" class="hud" aria-label="Arena controls">
       <div class="hud-bar">
         <div class="hud-nav">
-          <a href="#toybox" class="hud-back" title="Return to Toybox">← Toybox</a>
-          <span class="hud-title">Arena</span>
+          <a href="/toybox" class="hud-back">← Toybox</a>
+          <h1 class="hud-title">Arena</h1>
         </div>
         <div class="hud-bar-actions">
-          <button id="lock-hud" type="button" class="hud-lock-btn" title="Unlock to reorder tabs">🔒</button>
+          <button id="lock-hud" type="button" class="hud-lock-btn" aria-label="Toggle HUD section reorder">Lock</button>
           <button id="toggle-hud" type="button">Hide (H)</button>
         </div>
       </div>
@@ -78,12 +79,12 @@ export function mount(root) {
       <div class="hud-body">
         <div class="actions hud-transport">
           <button id="pause-btn" type="button">Pause</button>
-          <button id="restart-btn" type="button" class="btn-primary">⚔ Restart (R)</button>
+          <button id="restart-btn" type="button" class="btn-primary">Restart (R)</button>
         </div>
 
         <div class="hud-shared-block">
           <div class="control-group">
-            <label for="study-select">Shader</label>
+            <label for="study-select">Shader Backdrop</label>
             <select id="study-select"></select>
           </div>
 
@@ -114,17 +115,17 @@ export function mount(root) {
           <summary>Fighters &amp; Gimmicks</summary>
           <div class="builder-section">
             <div class="actions" style="border-top:none; padding-top:0;">
-              <button id="random-match-btn" type="button">🎲 Randomize</button>
-              <button id="swap-sides-btn" type="button">⇄ Swap Sides</button>
+              <button id="random-match-btn" type="button">Randomize</button>
+              <button id="swap-sides-btn" type="button">Swap Sides</button>
             </div>
 
             <div class="selected-obj-panel">
               <div class="builder-row">
-                <input id="f0-color" type="color" value="#f43f5e" class="fighter-swatch" />
-                <input id="f0-name" type="text" value="Crimson" />
+                <input id="f0-color" type="color" value="#f43f5e" aria-label="Fighter 1 colour" class="fighter-swatch" />
+                <input id="f0-name" type="text" aria-label="Fighter 1 name" value="Crimson" />
               </div>
               <div class="param-row">
-                <div class="param-header"><span>Fighter 1 Gimmick</span></div>
+                <label for="f0-gimmick" class="param-header"><span>Fighter 1 Gimmick</span></label>
                 <select id="f0-gimmick"></select>
               </div>
               <p id="f0-desc" class="sandbox-hint" style="margin:0;"></p>
@@ -146,11 +147,11 @@ export function mount(root) {
 
             <div class="selected-obj-panel">
               <div class="builder-row">
-                <input id="f1-color" type="color" value="#38bdf8" class="fighter-swatch" />
-                <input id="f1-name" type="text" value="Cobalt" />
+                <input id="f1-color" type="color" value="#38bdf8" aria-label="Fighter 2 colour" class="fighter-swatch" />
+                <input id="f1-name" type="text" aria-label="Fighter 2 name" value="Cobalt" />
               </div>
               <div class="param-row">
-                <div class="param-header"><span>Fighter 2 Gimmick</span></div>
+                <label for="f1-gimmick" class="param-header"><span>Fighter 2 Gimmick</span></label>
                 <select id="f1-gimmick"></select>
               </div>
               <p id="f1-desc" class="sandbox-hint" style="margin:0;"></p>
@@ -176,7 +177,7 @@ export function mount(root) {
           <summary>Arena &amp; Physics</summary>
           <div class="builder-section">
             <div class="param-row">
-              <div class="param-header"><span>Cage Geometry</span></div>
+              <label for="arena-shape" class="param-header"><span>Cage Geometry</span></label>
               <select id="arena-shape">
                 <option value="circle" selected>Circle Cage</option>
                 <option value="shrinking">Shrinking Sudden-Death Ring</option>
@@ -235,7 +236,7 @@ export function mount(root) {
 
         <details class="builder-details">
           <summary>Shader Parameters</summary>
-          <div id="params-container" class="params-container" style="border-top:none; padding-top:0.2rem;"></div>
+          <div id="params-container" class="params-container" style="border-top:none; padding-top:4px;"></div>
         </details>
       </div>
     </aside>
@@ -299,6 +300,7 @@ export function mount(root) {
   initHudReorder({ hud, hudBody, lockBtn: lockHudBtn, storageKey: 'toyheart.hudOrder.arena.v1' });
   let activeParams = {};
   let seed = Math.random() * 100;
+  let destroyed = false;
 
   for (const gim of Object.values(GIMMICK_DEFS)) {
     for (const sel of [f0Gimmick, f1Gimmick]) {
@@ -352,6 +354,7 @@ export function mount(root) {
 
   async function loadBackdropShader(studyId) {
     const study = BACKDROP_SHADERS.find((s) => s.id === studyId) || BACKDROP_SHADERS[0];
+    if (destroyed) return;
     studySelect.value = study.id;
     studyDesc.textContent = study.description || '';
     paletteGroup.hidden = study.usesTritone === false;
@@ -372,7 +375,7 @@ export function mount(root) {
     } finally {
       loader.hide();
     }
-    if (!committed) return;
+    if (!committed || destroyed) return;
 
     engine.setUniform('u_seed', seed);
     applyPalette(paletteSelect.value);
@@ -390,6 +393,7 @@ export function mount(root) {
       params: study.params || [],
       values: activeParams,
       onChange: (key, val) => {
+        activeParams[key] = val;
         engine.setUniform(key, val);
       },
     });
@@ -534,7 +538,8 @@ export function mount(root) {
   }
 
   const onKeyDown = (e) => {
-    if (e.target?.tagName === 'INPUT' && e.target?.type === 'text') return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'TEXTAREA') return;
     if (e.key === 'h' || e.key === 'H') toggleHud();
     if (e.key === 'p' || e.key === 'P') pauseBtn.click();
     if (e.key === 'r' || e.key === 'R') {
@@ -550,7 +555,7 @@ export function mount(root) {
 
   toggleHudBtn.addEventListener('click', toggleHud);
   window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('resize', onResize);
+  window.addEventListener('resize', onResize, { passive: true });
 
   engine.setMaxFps(60);
   engine.setFrameHook((_elapsed, dt) => {
@@ -563,26 +568,21 @@ export function mount(root) {
   engine.setPaused(false);
   engine.start();
 
-  const thumbSession = createThumbnailSession({
-    engine,
-    getCanvases: () => [glCanvas, simCanvas],
-  });
-  thumbSession.arm({
-    keys: ['app:arena', 'app:toybox'],
-    delayMs: 1200,
-    minElapsedSec: 0.9,
-  });
+  function destroy() {
+    if (destroyed) return;
+    destroyed = true;
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('resize', onResize);
+    arena.sfx.enabled = false;
+    arena.sfx.ctx?.close?.().catch(() => {});
+    loader.destroy();
+    engine.destroy({ loseContext: true });
+  }
 
-  return {
-    destroy() {
-      thumbSession.destroy();
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('resize', onResize);
-      arena.sfx.enabled = false;
-      arena.sfx.ctx?.close?.().catch(() => {});
-      loader.destroy();
-      engine.destroy();
-      root.innerHTML = '';
-    },
-  };
+  window.addEventListener('pagehide', (e) => {
+    if (!e.persisted) destroy();
+  });
+  document.addEventListener('astro:before-swap', destroy, { once: true });
+
+  return destroy;
 }

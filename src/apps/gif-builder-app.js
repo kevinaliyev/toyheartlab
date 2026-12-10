@@ -6,7 +6,6 @@ import { renderParamControls } from '../core/gui-builder.js';
 import { createLoadingOverlay } from '../core/loading-bar.js';
 import { buildFiltersDeckHTML, wireFiltersDeck } from '../core/filter-controls.js';
 import { initHudReorder } from '../core/hud-reorder.js';
-import { createThumbnailSession } from '../core/thumbnail-store.js';
 import { encodeGIF } from '../core/gif-encoder.js';
 
 const ASPECT_PRESETS = {
@@ -28,23 +27,25 @@ function downloadBlob(blob, filename) {
   URL.revokeObjectURL(url);
 }
 
-export function mount(root) {
+export function mountGifBuilderApp(root) {
+  if (!root) return () => {};
+
   root.innerHTML = `
     <div class="gif-stage-wrap">
       <div id="gif-frame-box" class="gif-frame-box">
-        <canvas id="gl-canvas"></canvas>
+        <canvas id="gl-canvas" aria-label="Loop Studio WebGL2 preview canvas"></canvas>
         <canvas id="overlay-canvas" class="gif-overlay-canvas"></canvas>
       </div>
     </div>
 
-    <aside id="hud" class="hud">
+    <aside id="hud" class="hud" aria-label="Loop Studio controls">
       <div class="hud-bar">
         <div class="hud-nav">
-          <a href="#toybox" class="hud-back" title="Return to Toybox">← Toybox</a>
-          <span class="hud-title">Loop</span>
+          <a href="/toybox" class="hud-back">← Toybox</a>
+          <h1 class="hud-title">Loop Studio</h1>
         </div>
         <div class="hud-bar-actions">
-          <button id="lock-hud" type="button" class="hud-lock-btn" title="Unlock to reorder tabs">🔒</button>
+          <button id="lock-hud" type="button" class="hud-lock-btn" aria-label="Toggle HUD section reorder">Lock</button>
           <button id="toggle-hud" type="button">Hide (H)</button>
         </div>
       </div>
@@ -52,7 +53,7 @@ export function mount(root) {
       <div class="hud-body">
         <div class="actions hud-transport">
           <button id="pause-btn" type="button">Pause</button>
-          <button id="reseed-btn" type="button">Re-seed</button>
+          <button id="reseed-btn" type="button">Re-seed (R)</button>
         </div>
 
         <div class="hud-shared-block">
@@ -129,8 +130,8 @@ export function mount(root) {
         <details class="builder-details" open>
           <summary>Export (.GIF / WebM / WebP)</summary>
           <div class="builder-section">
-            <button id="export-gif-btn" type="button" class="btn-primary">✦ Export .GIF</button>
-            <button id="export-webm-btn" type="button">● Record WebM Loop</button>
+            <button id="export-gif-btn" type="button" class="btn-primary">Export .GIF</button>
+            <button id="export-webm-btn" type="button">Record WebM Loop</button>
             <div class="actions">
               <button id="export-webp-btn" type="button">Save WebP Frame</button>
               <button id="export-sheet-btn" type="button">WebP Spritesheet</button>
@@ -187,16 +188,12 @@ export function mount(root) {
   wireFiltersDeck(root, glCanvas, engine);
   initHudReorder({ hud, hudBody, lockBtn: lockHudBtn, storageKey: 'toyheart.hudOrder.gifBuilder.v1' });
 
-  const thumbSession = createThumbnailSession({
-    engine,
-    getCanvases: () => [glCanvas, overlayCanvas],
-  });
-
   let activeStudy = ALL_STUDIES.find((s) => s.id === 'falling-objects') || ALL_STUDIES[0];
   let activeParams = {};
   let seed = Math.random() * 100;
   let isRecording = false;
   let loopClock = 0;
+  let destroyed = false;
 
   for (const [id, preset] of Object.entries(ASPECT_PRESETS)) {
     const opt = document.createElement('option');
@@ -277,14 +274,14 @@ export function mount(root) {
   }
 
   function applyPalette(paletteId) {
-    const pal = PALETTES[paletteId] || PALETTES.monochrome;
+    const pal = PALETTES[paletteId] || PALETTES.archival;
     engine.setUniform('u_colorDark', pal.dark);
     engine.setUniform('u_colorMid', pal.mid);
     engine.setUniform('u_colorLight', pal.light);
   }
 
   function applyGradient(gradientId) {
-    const grad = GRADIENTS[gradientId] || GRADIENTS.seed;
+    const grad = GRADIENTS[gradientId] || GRADIENTS.seeded;
     engine.setUniform('u_useGradient', grad.useSeed ? 0.0 : 1.0);
     engine.setUniform('u_gradA', grad.a);
     engine.setUniform('u_gradB', grad.b);
@@ -294,7 +291,7 @@ export function mount(root) {
 
   async function loadStudy(studyId) {
     const found = ALL_STUDIES.find((s) => s.id === studyId) || ALL_STUDIES[0];
-    thumbSession.captureNow({ force: false });
+    if (destroyed) return;
     activeStudy = found;
     activeParams = {};
     studySelect.value = found.id;
@@ -311,19 +308,21 @@ export function mount(root) {
         );
         if (committed) engine.resetSimulation();
       } else {
-        committed = await engine.loadFragmentShaderAsync(found.fragmentShader, (p, m) => loader.setProgress(p, m));
+        committed = await engine.loadFragmentShaderAsync(found.fragmentShader, (p, m) =>
+          loader.setProgress(p, m)
+        );
       }
     } finally {
       loader.hide();
     }
-    if (!committed) return;
+    if (!committed || destroyed) return;
 
     loopClock = 0;
     engine.setUniform('u_seed', seed);
     applyPalette(paletteSelect.value);
     applyGradient(gradientSelect.value);
 
-    for (const p of found.params) {
+    for (const p of found.params || []) {
       const def = p.type === 'toggle' ? (p.default ? 1 : 0) : p.default;
       activeParams[p.key] = def;
       engine.setUniform(p.key, def);
@@ -339,7 +338,7 @@ export function mount(root) {
 
     renderParamControls({
       container: paramsContainer,
-      params: found.params,
+      params: found.params || [],
       values: activeParams,
       onChange: (key, val) => {
         activeParams[key] = val;
@@ -350,11 +349,6 @@ export function mount(root) {
       onPigmentChange: (idx, _hex, uniformVal) => {
         engine.setUniform(`${found.pigmentScale.uniformPrefix}${idx}`, uniformVal);
       },
-    });
-
-    thumbSession.arm({
-      keys: ['app:gif-builder', 'app:toybox'],
-      study: found,
     });
   }
 
@@ -394,7 +388,6 @@ export function mount(root) {
     ctx.imageSmoothingQuality = 'high';
 
     const wasPaused = engine.paused;
-    // Keep paused=false synchronously during frame stepping so pingpong simProgram advances
     engine.paused = false;
 
     exportStatus.textContent = `Encoding ${totalFrames} GIF frames...`;
@@ -484,7 +477,7 @@ export function mount(root) {
         exportStatus.textContent = `Exported ${totalFrames}-frame WebP spritesheet + atlas.`;
       },
       'image/webp',
-      0.90
+      0.9
     );
   });
 
@@ -513,7 +506,7 @@ export function mount(root) {
 
     isRecording = true;
     exportWebmBtn.disabled = true;
-    exportWebmBtn.textContent = '● Recording...';
+    exportWebmBtn.textContent = 'Recording...';
 
     recorder.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) chunks.push(e.data);
@@ -521,7 +514,7 @@ export function mount(root) {
     recorder.onstop = () => {
       isRecording = false;
       exportWebmBtn.disabled = false;
-      exportWebmBtn.textContent = '● Record WebM Loop';
+      exportWebmBtn.textContent = 'Record WebM Loop';
       const blob = new Blob(chunks, { type: mimeType });
       downloadBlob(blob, `${activeStudy.id}-loop.webm`);
       exportStatus.textContent = `Saved ${activeStudy.id}-loop.webm (${(blob.size / 1024).toFixed(0)} KB)`;
@@ -536,7 +529,7 @@ export function mount(root) {
     const startMs = performance.now();
     const totalMs = duration * 1000;
     const pump = () => {
-      if (!isRecording) return;
+      if (!isRecording || destroyed) return;
       renderCompositeFrame(recCanvas, recCtx);
       const elapsedMs = performance.now() - startMs;
       exportStatus.textContent = `Recording WebM... ${Math.min(100, Math.round((elapsedMs / totalMs) * 100))}%`;
@@ -575,7 +568,8 @@ export function mount(root) {
   }
 
   const onKeyDown = (e) => {
-    if (e.target?.tagName === 'INPUT' && e.target?.type === 'text') return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'TEXTAREA') return;
     if (e.key === 'h' || e.key === 'H') toggleHud();
     if (e.key === 'p' || e.key === 'P') pauseBtn.click();
     if (e.key === 'r' || e.key === 'R') reseedBtn.click();
@@ -584,22 +578,27 @@ export function mount(root) {
 
   toggleHudBtn.addEventListener('click', toggleHud);
   window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('resize', onResize);
+  window.addEventListener('resize', onResize, { passive: true });
 
   applyFrameAspect();
   loadStudy(activeStudy.id);
   engine.setPaused(false);
   engine.start();
 
-  return {
-    destroy() {
-      isRecording = false;
-      thumbSession.destroy();
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('resize', onResize);
-      loader.destroy();
-      engine.destroy();
-      root.innerHTML = '';
-    },
-  };
+  function destroy() {
+    if (destroyed) return;
+    destroyed = true;
+    isRecording = false;
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('resize', onResize);
+    loader.destroy();
+    engine.destroy({ loseContext: true });
+  }
+
+  window.addEventListener('pagehide', (e) => {
+    if (!e.persisted) destroy();
+  });
+  document.addEventListener('astro:before-swap', destroy, { once: true });
+
+  return destroy;
 }
