@@ -8,7 +8,7 @@ export function createLoadingOverlay(container) {
   el.hidden = true;
   el.innerHTML = `
     <div class="apple-loader-card">
-      <div class="apple-loader-brand">toyheart.</div>
+      <div class="apple-loader-brand"><span class="logo" role="img" aria-label="toyheart."></span></div>
       <div class="apple-loader-track">
         <div class="apple-loader-fill"></div>
       </div>

@@ -550,10 +550,11 @@
 }
 
 .apple-loader-brand {
-  font-size: 1.05rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
   color: #111111;
+}
+
+.apple-loader-brand .logo {
+  width: 180px;
 }
 
 .apple-loader-track {

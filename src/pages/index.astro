@@ -73,7 +73,7 @@ const homeSchema = {
     <section class="splash-stage" data-splash-stage aria-label="Interactive WebGL shader stage">
       <canvas id="home-bg-canvas" class="home-bg-canvas" aria-hidden="true"></canvas>
 
-      <a href="#directory" class="home-wordmark">toyheart.</a>
+      <a href="#directory" class="home-wordmark"><span class="logo" role="img" aria-label="toyheart."></span></a>
 
       <div class="splash-hud">
         <nav aria-label="Primary" class="splash-nav-bar">
@@ -184,15 +184,11 @@ const homeSchema = {
   .home-wordmark {
     position: relative;
     z-index: 2;
-    font-size: 1.5rem;
-    font-weight: 600;
-    letter-spacing: -0.02em;
     color: var(--ink);
     background: var(--paper-glass);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
-    text-decoration: none;
-    padding: 10px 18px;
+    padding: 18px 24px 15px;
     border: 1px solid var(--border-strong);
     border-radius: 4px;
     box-shadow: var(--shadow-offset);

@@ -322,6 +322,7 @@ export function mountSplashCanvas(): () => void {
 
   const togglePause = () => {
     userPaused = !userPaused;
+    stage.toggleAttribute('data-paused', userPaused);
     syncToggleLabel();
     if (!engine && !userPaused) {
       void bootStudy(false);

@@ -106,17 +106,35 @@ a {
 }
 
 .site-brand {
-  font-size: 1.0625rem;
-  font-weight: 600;
-  text-decoration: none;
-  min-block-size: 28px;
   display: inline-flex;
   align-items: center;
 }
 
-.site-brand:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+.site-brand .logo {
+  width: 160px;
+}
+
+/* The wordmark, in the colour of the text around it. It is a picture, because eyes that move inside the page make the
+   browser draw the page all the time. First the still one, then the moving one: both are loaded, and one has a size. */
+.logo {
+  display: block;
+  width: 240px;
+  aspect-ratio: 516.4 / 116.46;
+  background: currentColor;
+  mask: url('/logo.svg') center / contain no-repeat, url('/logo-moving.svg') center / 0 no-repeat;
+  @media (prefers-reduced-motion: no-preference) {
+    mask-size: 0, contain;
+  }
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+
+/* Still in the header until it is pointed at, and while the shader behind it is paused */
+.site-brand:not(:hover, :focus-visible) .logo,
+[data-paused] .logo {
+  mask-size: contain, 0;
 }
 
 .nav-list {
